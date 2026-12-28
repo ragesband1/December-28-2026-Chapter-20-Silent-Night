@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silent Night — Tower of Potchi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap');
+
+    :root {
+      --bg-dark: #070911;
+      --panel-bg: rgba(12, 16, 28, 0.86);
+      --gold: #f5b942;
+      --crimson: #ef4444;
+      --cyan: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .font-display {
+      font-family: 'Cinzel', serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 185, 66, 0.25);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .floating-dmg {
+      position: absolute;
+      pointer-events: none;
+      font-weight: 800;
+      font-size: 1.05rem;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+      animation: floatUp 0.95s ease-out forwards;
+      z-index: 45;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.9); opacity: 1; }
+      60% { transform: translate(-50%, -34px) scale(1.12); opacity: 1; }
+      100% { transform: translate(-50%, -62px) scale(0.95); opacity: 0; }
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(245, 185, 66, 0.45);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating Damage Container -->
+  <div id="damage-layer" class="fixed inset-0 pointer-events-none overflow-hidden z-40"></div>
+
+  <!-- Title / Start Overlay -->
+  <div id="title-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-b from-slate-950/95 via-indigo-950/90 to-black/95 overflow-y-auto">
+    <div class="glass-panel rounded-2xl max-w-3xl w-full p-6 sm:p-8 space-y-5">
+      <div class="text-center space-y-1">
+        <p class="text-xs uppercase tracking-[0.28em] text-amber-400">March 10, 2017 • Chapter 20</p>
+        <h1 class="font-display text-3xl sm:text-5xl font-bold text-amber-300 drop-shadow">Silent Night</h1>
+        <p class="text-sm sm:text-base text-slate-300 font-display">Tower of Potchi — By Wini Andrews John F. Faulkernaut / Faulker</p>
+      </div>
+
+      <div class="bg-slate-900/75 border border-slate-700/80 rounded-xl p-4 text-xs sm:text-sm text-slate-300 leading-relaxed max-h-40 overflow-y-auto custom-scroll">
+        King <span class="text-amber-300 font-semibold">Nerud</span> and Queen <span class="text-amber-300 font-semibold">Sclera</span> ruled the Tower of Potchi in peace. Their son <span class="text-sky-300 font-semibold">Hover</span> disobeyed the 12:00 AM dorm curfew to stroll in the dark. In the silence of midnight, the hooded Roasted Sesame Street assassin <span class="text-rose-400 font-semibold">Davis Salon</span> struck down the royals. Now Hover faces his rage, quests across four days, and confronts Davis Salon—learning that midnight danger zones demand respect and obedience.
+      </div>
+
+      <!-- Class Selection -->
+      <div>
+        <label class="block text-xs uppercase tracking-wider text-amber-300 mb-2 font-semibold">Choose Hover's Class</label>
+        <div id="class-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3 pt-1">
+        <button id="start-game-btn" class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-bold tracking-wide transition shadow-lg">
+          Enter Tower of Potchi
+        </button>
+        <button id="title-codex-btn" class="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-amber-200 font-semibold transition">
+          Story Codex
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active HUD -->
+  <div id="hud" class="fixed inset-0 pointer-events-none z-20 hidden">
+    <!-- Top Left: Player Vitals -->
+    <div class="absolute top-3 left-3 glass-panel rounded-xl p-3 w-64 sm:w-72 pointer-events-auto">
+      <div class="flex items-center justify-between text-xs mb-1">
+        <span id="hud-name" class="font-display font-bold text-amber-300">Hover</span>
+        <span id="hud-class-lvl" class="text-slate-300">Lv.1 • Curfew Warden</span>
+      </div>
+      <!-- HP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-rose-200"><span>HP</span><span id="hud-hp-text">120/120</span></div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-red-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+      <!-- MP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-sky-200"><span>MP</span><span id="hud-mp-text">60/60</span></div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-mp-bar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+      <!-- XP -->
+      <div>
+        <div class="flex justify-between text-[11px] text-amber-200"><span>XP</span><span id="hud-xp-text">0/100</span></div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-xp-bar" class="h-full bg-amber-400 transition-all duration-150" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="flex justify-between text-[11px] text-slate-300 mt-2 pt-1.5 border-t border-slate-700/70">
+        <span id="hud-gold">Gold: 50</span>
+        <span id="hud-sp">SP: 0</span>
+        <span id="hud-mode" class="text-amber-300">3rd Person</span>
+      </div>
+    </div>
+
+    <!-- Top Center: Curfew Clock & Day -->
+    <div class="absolute top-3 left-1/2 -translate-x-1/2 glass-panel rounded-xl px-4 py-2 text-center pointer-events-auto">
+      <div id="hud-day" class="text-[10px] uppercase tracking-widest text-amber-300 font-semibold">Day 1 of 4</div>
+      <div id="hud-clock" class="font-display text-lg sm:text-xl font-bold text-white">10:30 PM</div>
+      <div id="hud-curfew-status" class="text-[10px] text-emerald-300">Curfew Safe Zone</div>
+    </div>
+
+    <!-- Top Right: Mini-map & Quick Actions -->
+    <div class="absolute top-3 right-3 flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="glass-panel rounded-xl p-1.5">
+        <canvas id="minimap-canvas" width="128" height="128" class="rounded-lg block"></canvas>
+      </div>
+      <div class="flex flex-wrap justify-end gap-1.5 max-w-[220px]">
+        <button data-menu="inventory" class="menu-btn px-2.5 py-1.5 rounded-lg glass-panel text-xs hover:border-amber-400">Bag (I)</button>
+        <button data-menu="quests" class="menu-btn px-2.5 py-1.5 rounded-lg glass-panel text-xs hover:border-amber-400">Quests (J)</button>
+        <button data-menu="skills" class="menu-btn px-2.5 py-1.5 rounded-lg glass-panel text-xs hover:border-amber-400">Skills (K)</button>
+        <button data-menu="codex" class="menu-btn px-2.5 py-1.5 rounded-lg glass-panel text-xs hover:border-amber-400">Codex</button>
+        <button id="cam-toggle-btn" class="px-2.5 py-1.5 rounded-lg glass-panel text-xs text-sky-300 hover:border-sky-400">Cam (V)</button>
+        <button id="combat-mode-btn" class="px-2.5 py-1.5 rounded-lg glass-panel text-xs text-amber-300 hover:border-amber-400">Mode: Action</button>
+        <button id="mute-btn" class="px-2.5 py-1.5 rounded-lg glass-panel text-xs text-emerald-300 hover:border-emerald-400">SFX: ON</button>
+      </div>
+    </div>
+
+    <!-- Left Mid: Active Quest Tracker -->
+    <div class="hidden sm:block absolute top-44 left-3 glass-panel rounded-xl p-3 w-64">
+      <div class="text-[11px] uppercase tracking-wider text-amber-400 font-bold mb-1">Active Quest</div>
+      <div id="tracker-title" class="text-xs font-semibold text-white">Day 1: Defy the Dorm Curfew</div>
+      <div id="tracker-desc" class="text-[11px] text-slate-300 mt-0.5 leading-snug">Explore the courtyard and speak to the Royal Shrine or Dorm Keeper.</div>
+      <div id="tracker-progress" class="text-[11px] text-emerald-300 mt-1.5 font-medium">Progress: 0/1</div>
+    </div>
+
+    <!-- Interact Prompt -->
+    <div id="interact-prompt" class="hidden fixed bottom-36 left-1/2 -translate-x-1/2 glass-panel rounded-full px-4 py-1.5 text-xs sm:text-sm text-amber-200 border border-amber-400/60">
+      Press <span class="font-bold text-white">[E]</span> to interact
+    </div>
+
+    <!-- Bottom Center: Combat & Skill Bar -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-auto">
+      <div id="toast-banner" class="glass-panel rounded-lg px-4 py-1.5 text-xs text-amber-200 opacity-0 transition-opacity duration-300"></div>
+      <div class="flex items-center gap-1.5 sm:gap-2 glass-panel rounded-2xl p-2">
+        <button id="atk-btn" class="px-3 py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-xs font-bold">Strike [F]</button>
+        <button id="dodge-btn" class="px-3 py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-xs font-semibold">Dodge [Space]</button>
+        <button id="skill-1-btn" class="px-3 py-2 rounded-xl bg-amber-600/80 hover:bg-amber-500 text-xs font-semibold">1: Lantern Ward</button>
+        <button id="skill-2-btn" class="px-3 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-xs font-semibold">2: Curfew Slash</button>
+        <button id="skill-3-btn" class="px-3 py-2 rounded-xl bg-purple-700/80 hover:bg-purple-600 text-xs font-semibold">3: Silent Step</button>
+      </div>
+    </div>
+
+    <!-- Touch Controls (Mobile / Small Screens) -->
+    <div class="md:hidden fixed bottom-20 left-3 flex flex-col items-center gap-1 pointer-events-auto">
+      <button data-key="KeyW" class="touch-key w-11 h-11 rounded-xl glass-panel font-bold">▲</button>
+      <div class="flex gap-1">
+        <button data-key="KeyA" class="touch-key w-11 h-11 rounded-xl glass-panel font-bold">◀</button>
+        <button data-key="KeyS" class="touch-key w-11 h-11 rounded-xl glass-panel font-bold">▼</button>
+        <button data-key="KeyD" class="touch-key w-11 h-11 rounded-xl glass-panel font-bold">▶</button>
+      </div>
+    </div>
+    <div class="md:hidden fixed bottom-20 right-3 flex flex-col gap-1.5 pointer-events-auto">
+      <button id="touch-interact" class="px-3 py-2 rounded-xl glass-panel text-xs font-bold text-amber-300">Interact [E]</button>
+      <button id="touch-attack" class="px-3 py-2 rounded-xl bg-rose-600 text-xs font-bold">Attack [F]</button>
+    </div>
+  </div>
+
+  <!-- Dialogue Modal -->
+  <div id="dialogue-modal" class="fixed inset-x-0 bottom-20 z-40 hidden flex justify-center px-4">
+    <div class="glass-panel rounded-2xl max-w-2xl w-full p-5 border border-amber-400/60 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="dialogue-speaker" class="font-display text-lg font-bold text-amber-300">NPC</h3>
+        <button id="dialogue-close" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700">Close [ESC]</button>
+      </div>
+      <p id="dialogue-text" class="text-sm text-slate-200 leading-relaxed"></p>
+      <div id="dialogue-choices" class="flex flex-wrap gap-2 pt-1"></div>
+    </div>
+  </div>
+
+  <!-- Turn-Based Duel Modal -->
+  <div id="duel-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/75">
+    <div class="glass-panel rounded-2xl max-w-xl w-full p-6 border border-rose-500/60 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-xl font-bold text-rose-400">Silent Night — Turn-Based Duel</h3>
+        <span id="duel-turn-badge" class="text-xs px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300">Hover's Turn</span>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700">
+          <div class="font-semibold text-amber-300 text-sm">Hover</div>
+          <div id="duel-player-hp" class="text-xs text-rose-300 mt-1">HP: 120/120</div>
+          <div id="duel-player-mp" class="text-xs text-sky-300">MP: 60/60</div>
+        </div>
+        <div class="bg-slate-900/80 rounded-xl p-3 border border-rose-900/70">
+          <div id="duel-enemy-name" class="font-semibold text-rose-300 text-sm">Enemy</div>
+          <div id="duel-enemy-hp" class="text-xs text-rose-200 mt-1">HP: 100/100</div>
+          <div id="duel-enemy-intent" class="text-xs text-amber-200">Intent: Midnight Strike</div>
+        </div>
+      </div>
+      <div id="duel-log" class="bg-slate-950/80 rounded-xl p-3 h-28 overflow-y-auto custom-scroll text-xs text-slate-300 space-y-1"></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button id="duel-attack" class="py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold">Strike</button>
+        <button id="duel-skill" class="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">Curfew Art</button>
+        <button id="duel-potion" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold">Elixir</button>
+        <button id="duel-flee" class="py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold">Retreat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- General Menu Modal (Bag / Quests / Skills / Codex) -->
+  <div id="menu-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/75">
+    <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700/80">
+        <div class="flex flex-wrap gap-2">
+          <button data-tab="inventory" class="tab-btn px-3 py-1 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950">Inventory & Gear</button>
+          <button data-tab="quests" class="tab-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200">Quests</button>
+          <button data-tab="skills" class="tab-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200">Skill Tree</button>
+          <button data-tab="codex" class="tab-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200">Story Codex</button>
+        </div>
+        <button id="menu-close" class="text-xs px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Close</button>
+      </div>
+      <div id="menu-body" class="p-5 overflow-y-auto custom-scroll space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Ending / Moral Lesson Modal -->
+  <div id="ending-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/90">
+    <div class="glass-panel rounded-2xl max-w-2xl w-full p-7 text-center space-y-4 border border-amber-400/70">
+      <p class="text-xs uppercase tracking-[0.25em] text-amber-400">Chapter 20 Concluded</p>
+      <h2 id="ending-title" class="font-display text-3xl font-bold text-amber-300">Silent Night Overcome</h2>
+      <p id="ending-text" class="text-sm text-slate-200 leading-relaxed"></p>
+      <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl p-4 text-xs sm:text-sm text-amber-100">
+        <strong>Moral Lesson:</strong> In the night you must pay attention. If you love your parents, respect and follow the curfew—midnight danger zones bring severe consequences, and reflection turns grief into wisdom.
+      </div>
+      <button id="restart-game-btn" class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. WEB AUDIO API SOUND ENGINE (NO EXTERNAL AUDIO FILES)
+      // =========================================================
+      const AudioFX = {
+        ctx: null,
+        muted: false,
+        ensure() {
+          if (this.muted) return null;
+          try {
+            if (!this.ctx) {
+              const AC = window.AudioContext || window.webkitAudioContext;
+              if (AC) this.ctx = new AC();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+          } catch (_) {
+            return null;
+          }
+        },
+        tone(freq, duration = 0.14, type = 'sine', gainVal = 0.08) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        },
+        slash() { this.tone(320, 0.1, 'sawtooth', 0.07); setTimeout(() => this.tone(180, 0.09, 'triangle', 0.06), 45); },
+        hit() { this.tone(130, 0.16, 'square', 0.08); },
+        heal() { this.tone(520, 0.18, 'sine', 0.07); setTimeout(() => this.tone(780, 0.22, 'sine', 0.06), 90); },
+        chime() { this.tone(880, 0.35, 'triangle', 0.06); }
+      };
+
+      // =========================================================
+      // 2. GAME DATA: CLASSES, ITEMS, SKILLS, QUESTS, NPCS
+      // =========================================================
+      const CLASSES = {
+        warden: {
+          name: 'Curfew Warden',
+          desc: 'Balanced royal guardian with high DEF and lantern ward.',
+          hp: 140, mp: 60, atk: 20, def: 12, spd: 8.2, color: 0xf5b942
+        },
+        nightblade: {
+          name: 'Nightblade',
+          desc: 'Swift assassin-hunter with high ATK and dodge mobility.',
+          hp: 110, mp: 75, atk: 28, def: 7, spd: 10.4, color: 0x38bdf8
+        },
+        paladin: {
+          name: 'Lantern Paladin',
+          desc: 'Devout flame-bearer with strong MP sustain and healing.',
+          hp: 130, mp: 95, atk: 22, def: 10, spd: 8.6, color: 0xfbbf24
+        }
+      };
+
+      const ITEMS_DB = {
+        elixir: { id: 'elixir', name: 'Potchi Elixir', type: 'consumable', healHp: 55, desc: 'Restores 55 HP.', cost: 20 },
+        oil: { id: 'oil', name: 'Lantern Oil', type: 'consumable', healMp: 40, desc: 'Restores 40 MP.', cost: 18 },
+        blade: { id: 'blade', name: 'Dorm Watch Blade', type: 'weapon', atk: 8, desc: '+8 ATK.', cost: 60 },
+        halberd: { id: 'halberd', name: 'Nerud Royal Halberd', type: 'weapon', atk: 16, desc: '+16 ATK.', cost: 140 },
+        cloak: { id: 'cloak', name: 'Sclera Silk Cloak', type: 'armor', def: 7, desc: '+7 DEF.', cost: 65 },
+        charm: { id: 'charm', name: 'Curfew Bell Charm', type: 'charm', atk: 5, def: 5, desc: '+5 ATK, +5 DEF.', cost: 95 }
+      };
+
+      const SKILL_TREE_NODES = [
+        { id: 'lanternWard', name: 'Lantern Ward', cost: 1, desc: 'Reduces Silent Night shadow damage & boosts MP regen.' },
+        { id: 'curfewStrike', name: 'Curfew Strike', cost: 1, desc: '+25% skill damage on Curfew Slash.' },
+        { id: 'silentStep', name: 'Silent Step', cost: 1, desc: 'Faster dodge cooldown and +1.2 SPD.' },
+        { id: 'vengefulResolve', name: 'Vengeful Resolve', cost: 2, desc: '+18 ATK and critical hits against Davis Salon.' }
+      ];
+
+      function createInitialState(classKey = 'warden') {
+        const cls = CLASSES[classKey] || CLASSES.warden;
+        return {
+          classKey,
+          level: 1,
+          xp: 0,
+          xpToNext: 100,
+          skillPoints: 0,
+          gold: 60,
+          hp: cls.hp,
+          maxHp: cls.hp,
+          mp: cls.mp,
+          maxMp: cls.mp,
+          baseAtk: cls.atk,
+          baseDef: cls.def,
+          speed: cls.spd,
+          day: 1,
+          clockMinutes: 22 * 60 + 30, // 10:30 PM -> progresses toward 12:00 AM (Silent Night)
+          cameraMode: 'third', // 'third' | 'first'
+          combatMode: 'action', // 'action' | 'turn'
+          paused: false,
+          inDuel: false,
+          gameOver: false,
+          victory: false,
+          shardsCollected: 0,
+          enemiesDefeated: 0,
+          bossDefeated: false,
+          dodgeCooldown: 0,
+          skillCooldowns: [0, 0, 0],
+          attackCooldown: 0,
+          invulnTimer: 0,
+          equipment: { weapon: 'blade', armor: null, charm: null },
+          inventory: [
+            { id: 'elixir', qty: 3 },
+            { id: 'oil', qty: 2 },
+            { id: 'blade', qty: 1 },
+            { id: 'cloak', qty: 1 },
+            { id: 'charm', qty: 1 }
+          ],
+          skillsUnlocked: {},
+          quests: [
+            { id: 'q1', title: 'Day 1: Defy the Dorm Curfew', desc: 'Speak to the Royal Shrine of King Nerud & Queen Sclera.', target: 1, progress: 0, done: false, rewardXp: 60, rewardGold: 30 },
+            { id: 'q2', title: 'Day 2: Silent Night Tragedy', desc: 'Collect 3 Lantern Shards in the Tower courtyard.', target: 3, progress: 0, done: false, rewardXp: 90, rewardGold: 50 },
+            { id: 'q3', title: 'Day 3: Reflect & Patrol', desc: 'Defeat 3 Midnight Stragglers or Hooded Riots.', target: 3, progress: 0, done: false, rewardXp: 120, rewardGold: 75 },
+            { id: 'q4', title: 'Day 4: Confront Davis Salon', desc: 'Defeat the hooded boss Davis Salon in the north sanctum.', target: 1, progress: 0, done: false, rewardXp: 250, rewardGold: 200 }
+          ]
+        };
+      }
+
+      let state = createInitialState('warden');
+
+      function getEffectiveStats() {
+        let atk = state.baseAtk;
+        let def = state.baseDef;
+        const eq = state.equipment;
+        [eq.weapon, eq.armor, eq.charm].forEach((id) => {
+          if (!id || !ITEMS_DB[id]) return;
+          atk += ITEMS_DB[id].atk || 0;
+          def += ITEMS_DB[id].def || 0;
+        });
+        if (state.skillsUnlocked.vengefulResolve) atk += 18;
+        if (state.skillsUnlocked.lanternWard) def += 6;
+        return { atk, def };
+      }
+
+      // =========================================================
+      // 3. THREE.JS 3D WORLD, NPCS, ENEMIES & BOSS
+      // =========================================================
+      const canvas = document.getElementById('game-canvas');
+      let renderer, scene, camera;
+      const obstacles = []; // { x, z, r }
+      const npcMeshes = [];
+      const shardMeshes = [];
+      const enemies = [];
+      let playerGroup, playerYaw = 0, playerPitch = 0;
+      let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+      let worldReady = false;
+
+      function initThreeWorld() {
+        if (typeof THREE === 'undefined') {
+          showToast('Three.js failed to load. Check network connection.');
+          return;
+        }
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x070b18);
+        scene.fog = new THREE.FogExp2(0x090e1f, 0.022);
+
+        camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 180);
+
+        // Lighting
+        const ambient = new THREE.AmbientLight(0x5b6b99, 0.75);
+        scene.add(ambient);
+
+        const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
+        moonLight.position.set(25, 40, 20);
+        moonLight.castShadow = true;
+        scene.add(moonLight);
+
+        // Courtyard Ground
+        const ground = new THREE.Mesh(
+          new THREE.CircleGeometry(52, 48),
+          new THREE.MeshStandardMaterial({ color: 0x161d2f, roughness: 0.9, metalness: 0.1 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Perimeter Curfew Walls
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x262f47, roughness: 0.85 });
+        for (let i = 0; i < 24; i++) {
+          const angle = (i / 24) * Math.PI * 2;
+          const dist = 46;
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 5), wallMat);
+          pillar.position.set(Math.cos(angle) * dist, 4, Math.sin(angle) * dist);
+          pillar.castShadow = true;
+          scene.add(pillar);
+        }
+
+        // Central Clocktower of Potchi
+        const tower = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.2, 4.1, 22, 12),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+        );
+        tower.position.set(0, 11, 0);
+        tower.castShadow = true;
+        scene.add(tower);
+        obstacles.push({ x: 0, z: 0, r: 4.3 });
+
+        const clockFace = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.2, 2.2, 0.6, 20),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.45 })
+        );
+        clockFace.rotation.x = Math.PI / 2;
+        clockFace.position.set(0, 16.5, 3.3);
+        scene.add(clockFace);
+
+        // Dorm Buildings (Left & Right)
+        const dormMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        [[-20, -10], [20, -10], [-20, 16], [20, 16]].forEach(([x, z]) => {
+          const dorm = new THREE.Mesh(new THREE.BoxGeometry(10, 7, 9), dormMat);
+          dorm.position.set(x, 3.5, z);
+          dorm.castShadow = true;
+          scene.add(dorm);
+          obstacles.push({ x, z, r: 6.2 });
+        });
+
+        // Glowing Curfew Lanterns
+        const lanternPositions = [
+          [-9, 9], [9, 9], [-9, -9], [9, -9], [0, -24], [0, 24]
+        ];
+        lanternPositions.forEach(([x, z]) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 4.5, 8), wallMat);
+          post.position.set(x, 2.25, z);
+          scene.add(post);
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.55, 10, 10),
+            new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+          );
+          bulb.position.set(x, 4.7, z);
+          scene.add(bulb);
+          const light = new THREE.PointLight(0xf59e0b, 1.4, 16);
+          light.position.set(x, 4.7, z);
+          scene.add(light);
+          obstacles.push({ x, z, r: 0.8 });
+        });
+
+        // Player Character (Hover)
+        playerGroup = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.72, 1.9, 12),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.5 })
+        );
+        body.position.y = 0.95;
+        body.castShadow = true;
+        playerGroup.add(body);
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a })
+        );
+        head.position.y = 2.2;
+        playerGroup.add(head);
+
+        const lantern = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+        );
+        lantern.position.set(0.85, 1.35, 0.45);
+        playerGroup.add(lantern);
+
+        playerGroup.position.set(0, 0, 14);
+        scene.add(playerGroup);
+
+        // NPCs
+        spawnNPC('shrine', 'Royal Shrine (King Nerud & Queen Sclera)', 0, 6.5, 0xf5b942);
+        spawnNPC('keeper', 'Dorm Keeper', -12, 11, 0x60a5fa);
+        spawnNPC('elder', 'Tower Elder', 12, -8, 0x34d399);
+
+        // Collectibles: Lantern Shards
+        [[-14, 2], [15, 4], [0, -16]].forEach(([x, z], idx) => {
+          const shard = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.65, 0),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+          );
+          shard.position.set(x, 1.3, z);
+          shard.userData = { id: idx, collected: false };
+          scene.add(shard);
+          shardMeshes.push(shard);
+        });
+
+        // Enemies & Final Boss (Davis Salon)
+        spawnEnemies();
+
+        worldReady = true;
+      }
+
+      function spawnNPC(id, name, x, z, color) {
+        const group = new THREE.Group();
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.75, 2.2, 12),
+          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2 })
+        );
+        mesh.position.y = 1.1;
+        group.add(mesh);
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.08, 8, 20),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        halo.rotation.x = Math.PI / 2;
+        halo.position.y = 2.65;
+        group.add(halo);
+        group.position.set(x, 0, z);
+        scene.add(group);
+        npcMeshes.push({ id, name, x, z, group });
+        obstacles.push({ x, z, r: 1.0 });
+      }
+
+      function clearEnemies() {
+        enemies.forEach((e) => scene.remove(e.group));
+        enemies.length = 0;
+      }
+
+      function spawnEnemies() {
+        clearEnemies();
+        const configs = [
+          { name: 'Midnight Straggler', type: 'straggler', x: -11, z: -15, hp: 65, atk: 12, xp: 45, gold: 20, color: 0x64748b, scale: 1 },
+          { name: 'Hooded Riot', type: 'riot', x: 13, z: -16, hp: 80, atk: 15, xp: 55, gold: 28, color: 0x991b1b, scale: 1.08 },
+          { name: 'Curfew Phantom', type: 'phantom', x: 14, z: 12, hp: 75, atk: 16, xp: 60, gold: 32, color: 0x4c1d95, scale: 1.05 },
+          { name: 'Davis Salon (Hooded Assassin)', type: 'boss', x: 0, z: -28, hp: 260, atk: 24, xp: 240, gold: 180, color: 0xdc2626, scale: 1.45 }
+        ];
+        configs.forEach((cfg) => {
+          const group = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.ConeGeometry(0.95 * cfg.scale, 2.7 * cfg.scale, 10),
+            new THREE.MeshStandardMaterial({
+              color: cfg.color,
+              emissive: cfg.type === 'boss' ? 0x7f1d1d : 0x000000,
+              emissiveIntensity: cfg.type === 'boss' ? 0.65 : 0
+            })
+          );
+          body.position.y = 1.35 * cfg.scale;
+          body.castShadow = true;
+          group.add(body);
+          group.position.set(cfg.x, 0, cfg.z);
+          scene.add(group);
+          enemies.push({
+            ...cfg,
+            maxHp: cfg.hp,
+            alive: true,
+            attackTimer: 1.6,
+            group
+          });
+        });
+      }
+
+      // =========================================================
+      // 4. DIALOGUE, QUESTS, COMBAT & TURN-BASED DUEL
+      // =========================================================
+      let activeDuelEnemy = null;
+
+      function openDialogue(npc) {
+        state.paused = true;
+        const modal = document.getElementById('dialogue-modal');
+        document.getElementById('dialogue-speaker').textContent = npc.name;
+        const choicesEl = document.getElementById('dialogue-choices');
+        choicesEl.innerHTML = '';
+
+        let text = '';
+        if (npc.id === 'shrine') {
+          text = 'King Nerud & Queen Sclera: "Hover... you strolled past 12:00 AM without curfew. Even in death, we pray you learn obedience and courage."';
+          const q1 = state.quests[0];
+          if (!q1.done) {
+            q1.progress = 1;
+            completeQuestIfReady(q1);
+          }
+          addChoice(choicesEl, 'Reflect & Restore HP/MP', () => {
+            state.hp = state.maxHp;
+            state.mp = state.maxMp;
+            AudioFX.heal();
+            showToast('Royal blessing restored HP & MP.');
+            closeDialogue();
+          });
+        } else if (npc.id === 'keeper') {
+          text = 'Dorm Keeper: "Davis Salon strikes at 12:00 AM Silent Night. Buy Potchi Elixirs or Lantern Oil before heading north."';
+          addChoice(choicesEl, 'Buy Elixir (20G)', () => buyItem('elixir'));
+          addChoice(choicesEl, 'Buy Lantern Oil (18G)', () => buyItem('oil'));
+        } else {
+          text = 'Tower Elder: "Gather 3 Lantern Shards, defeat Midnight Stragglers, and advance the clock to test your resolve."';
+          addChoice(choicesEl, 'Advance Clock +30m', () => {
+            state.clockMinutes += 30;
+            AudioFX.chime();
+            closeDialogue();
+          });
+        }
+
+        document.getElementById('dialogue-text').textContent = text;
+        modal.classList.remove('hidden');
+      }
+
+      function addChoice(container, label, fn) {
+        const btn = document.createElement('button');
+        btn.className = 'px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-xs text-amber-200 font-semibold';
+        btn.textContent = label;
+        btn.onclick = fn;
+        container.appendChild(btn);
+      }
+
+      function closeDialogue() {
+        document.getElementById('dialogue-modal').classList.add('hidden');
+        state.paused = false;
+      }
+
+      function buyItem(itemId) {
+        const item = ITEMS_DB[itemId];
+        if (!item || state.gold < item.cost) {
+          showToast('Not enough Gold.');
+          return;
+        }
+        state.gold -= item.cost;
+        addInventoryItem(itemId, 1);
+        AudioFX.chime();
+        showToast(`Bought ${item.name}.`);
+      }
+
+      function addInventoryItem(itemId, qty = 1) {
+        const existing = state.inventory.find((i) => i.id === itemId);
+        if (existing) existing.qty += qty;
+        else state.inventory.push({ id: itemId, qty });
+      }
+
+      function completeQuestIfReady(q) {
+        if (!q.done && q.progress >= q.target) {
+          q.done = true;
+          gainXp(q.rewardXp);
+          state.gold += q.rewardGold;
+          AudioFX.chime();
+          showToast(`Quest Complete: ${q.title} (+${q.rewardXp} XP, +${q.rewardGold}G)`);
+          const nextIdx = state.quests.findIndex((x) => !x.done);
+          if (nextIdx >= 0) state.day = Math.min(4, nextIdx + 1);
+        }
+      }
+
+      function gainXp(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpToNext) {
+          state.xp -= state.xpToNext;
+          state.level += 1;
+          state.xpToNext = Math.round(state.xpToNext * 1.35);
+          state.skillPoints += 1;
+          state.maxHp += 18;
+          state.maxMp += 10;
+          state.baseAtk += 4;
+          state.baseDef += 2;
+          state.hp = state.maxHp;
+          state.mp = state.maxMp;
+          AudioFX.heal();
+          showToast(`Level Up! Hover reached Lv.${state.level} (+1 Skill Point)`);
+        }
+      }
+
+      function spawnFloatingText(worldPos, text, color = '#fbbf24') {
+        if (!camera) return;
+        const v = worldPos.clone().project(camera);
+        if (v.z > 1) return;
+        const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+        const el = document.createElement('div');
+        el.className = 'floating-dmg';
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.color = color;
+        el.textContent = text;
+        document.getElementById('damage-layer').appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+
+      function performActionAttack(mult = 1, label = '') {
+        if (state.paused || state.inDuel || state.attackCooldown > 0) return;
+        state.attackCooldown = 0.42;
+        AudioFX.slash();
+
+        const stats = getEffectiveStats();
+        let hitAny = false;
+        enemies.forEach((e) => {
+          if (!e.alive) return;
+          const dist = e.group.position.distanceTo(playerGroup.position);
+          if (dist <= 5.5) {
+            hitAny = true;
+            const dmg = Math.max(6, Math.round((stats.atk * mult) - e.atk * 0.25));
+            damageEnemy(e, dmg, label ? `${label} -${dmg}` : `-${dmg}`);
+          }
+        });
+        if (!hitAny && label) showToast(`${label} unleashed!`);
+      }
+
+      function useSkill(index) {
+        if (state.paused || state.inDuel) return;
+        if (state.skillCooldowns[index] > 0) {
+          showToast('Skill on cooldown.');
+          return;
+        }
+        const mpCosts = [15, 22, 18];
+        if (state.mp < mpCosts[index]) {
+          showToast('Not enough MP.');
+          return;
+        }
+        state.mp -= mpCosts[index];
+
+        if (index === 0) {
+          // Lantern Ward (Heal + Shield)
+          const heal = state.skillsUnlocked.lanternWard ? 45 : 30;
+          state.hp = Math.min(state.maxHp, state.hp + heal);
+          state.invulnTimer = 1.6;
+          state.skillCooldowns[0] = 6;
+          AudioFX.heal();
+          spawnFloatingText(playerGroup.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `+${heal} HP`, '#34d399');
+        } else if (index === 1) {
+          // Curfew Slash
+          const mult = state.skillsUnlocked.curfewStrike ? 2.15 : 1.7;
+          state.skillCooldowns[1] = 4.5;
+          performActionAttack(mult, 'Curfew Slash');
+        } else if (index === 2) {
+          // Silent Step (Dash forward)
+          const cd = state.skillsUnlocked.silentStep ? 2.5 : 4;
+          state.skillCooldowns[2] = cd;
+          playerGroup.position.x -= Math.sin(playerYaw) * 6;
+          playerGroup.position.z -= Math.cos(playerYaw) * 6;
+          clampPlayerBounds();
+          AudioFX.slash();
+          showToast('Silent Step!');
+        }
+      }
+
+      function triggerDodge() {
+        if (state.paused || state.inDuel || state.dodgeCooldown > 0) return;
+        state.dodgeCooldown = state.skillsUnlocked.silentStep ? 0.9 : 1.4;
+        state.invulnTimer = 0.65;
+        playerGroup.position.x -= Math.sin(playerYaw) * 3.8;
+        playerGroup.position.z -= Math.cos(playerYaw) * 3.8;
+        clampPlayerBounds();
+        AudioFX.slash();
+      }
+
+      function damageEnemy(enemy, dmg, text) {
+        enemy.hp -= dmg;
+        AudioFX.hit();
+        spawnFloatingText(enemy.group.position.clone().add(new THREE.Vector3(0, 2.4, 0)), text, '#fb7185');
+        if (enemy.hp <= 0) {
+          enemy.hp = 0;
+          enemy.alive = false;
+          enemy.group.visible = false;
+          state.enemiesDefeated += 1;
+          gainXp(enemy.xp);
+          state.gold += enemy.gold;
+          const q3 = state.quests[2];
+          if (!q3.done) {
+            q3.progress += 1;
+            completeQuestIfReady(q3);
+          }
+          if (enemy.type === 'boss') {
+            state.bossDefeated = true;
+            const q4 = state.quests[3];
+            q4.progress = 1;
+            completeQuestIfReady(q4);
+            openEnding(true);
+          } else {
+            showToast(`Defeated ${enemy.name}! +${enemy.xp} XP`);
+          }
+        }
+      }
+
+      function damagePlayer(rawDmg) {
+        if (state.invulnTimer > 0 || state.gameOver) return;
+        const stats = getEffectiveStats();
+        const isMidnight = (state.clockMinutes % 1440) >= 0 && (state.clockMinutes % 1440) < 300;
+        const midnightMult = isMidnight && !state.skillsUnlocked.lanternWard ? 1.35 : 1.0;
+        const dmg = Math.max(3, Math.round((rawDmg * midnightMult) - stats.def * 0.45));
+        state.hp = Math.max(0, state.hp - dmg);
+        state.invulnTimer = 0.45;
+        AudioFX.hit();
+        spawnFloatingText(playerGroup.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `-${dmg}`, '#ef4444');
+        if (state.hp <= 0) {
+          state.gameOver = true;
+          openEnding(false);
+        }
+      }
+
+      // Turn-Based Duel System
+      function startDuel(enemy) {
+        if (state.inDuel) return;
+        activeDuelEnemy = enemy;
+        state.inDuel = true;
+        state.paused = true;
+        document.getElementById('duel-log').innerHTML = `<div>Confronted <b>${enemy.name}</b> in Silent Night!</div>`;
+        updateDuelUI();
+        document.getElementById('duel-modal').classList.remove('hidden');
+        document.getElementById('duel-modal').classList.add('flex');
+      }
+
+      function updateDuelUI() {
+        if (!activeDuelEnemy) return;
+        document.getElementById('duel-player-hp').textContent = `HP: ${state.hp}/${state.maxHp}`;
+        document.getElementById('duel-player-mp').textContent = `MP: ${state.mp}/${state.maxMp}`;
+        document.getElementById('duel-enemy-name').textContent = activeDuelEnemy.name;
+        document.getElementById('duel-enemy-hp').textContent = `HP: ${activeDuelEnemy.hp}/${activeDuelEnemy.maxHp}`;
+      }
+
+      function duelEnemyTurn() {
+        if (!activeDuelEnemy || !activeDuelEnemy.alive) return;
+        const stats = getEffectiveStats();
+        const dmg = Math.max(5, Math.round(activeDuelEnemy.atk - stats.def * 0.35));
+        state.hp = Math.max(0, state.hp - dmg);
+        AudioFX.hit();
+        const log = document.getElementById('duel-log');
+        log.innerHTML += `<div class="text-rose-300">${activeDuelEnemy.name} strikes Hover for ${dmg} DMG!</div>`;
+        log.scrollTop = log.scrollHeight;
+        updateDuelUI();
+        if (state.hp <= 0) {
+          closeDuel();
+          state.gameOver = true;
+          openEnding(false);
+        }
+      }
+
+      function duelPlayerAct(kind) {
+        if (!activeDuelEnemy) return;
+        const stats = getEffectiveStats();
+        const log = document.getElementById('duel-log');
+
+        if (kind === 'flee') {
+          playerGroup.position.z += 7;
+          closeDuel();
+          showToast('Retreated from duel.');
+          return;
+        }
+        if (kind === 'potion') {
+          const pot = state.inventory.find((i) => i.id === 'elixir' && i.qty > 0);
+          if (!pot) { log.innerHTML += `<div>No Potchi Elixir left!</div>`; return; }
+          pot.qty -= 1;
+          state.hp = Math.min(state.maxHp, state.hp + 55);
+          AudioFX.heal();
+          log.innerHTML += `<div class="text-emerald-300">Hover drank Potchi Elixir (+55 HP).</div>`;
+        } else {
+          const mult = kind === 'skill' ? 1.8 : 1.0;
+          if (kind === 'skill') {
+            if (state.mp < 18) { log.innerHTML += `<div>Not enough MP!</div>`; return; }
+            state.mp -= 18;
+          }
+          const dmg = Math.max(8, Math.round(stats.atk * mult));
+          activeDuelEnemy.hp = Math.max(0, activeDuelEnemy.hp - dmg);
+          AudioFX.slash();
+          log.innerHTML += `<div class="text-amber-300">Hover dealt ${dmg} DMG!</div>`;
+        }
+
+        updateDuelUI();
+        if (activeDuelEnemy.hp <= 0) {
+          const defeated = activeDuelEnemy;
+          closeDuel();
+          damageEnemy(defeated, 9999, 'KO!');
+          return;
+        }
+        setTimeout(duelEnemyTurn, 380);
+      }
+
+      function closeDuel() {
+        state.inDuel = false;
+        state.paused = false;
+        activeDuelEnemy = null;
+        document.getElementById('duel-modal').classList.add('hidden');
+        document.getElementById('duel-modal').classList.remove('flex');
+      }
+
+      function openEnding(won) {
+        state.paused = true;
+        const modal = document.getElementById('ending-modal');
+        document.getElementById('ending-title').textContent = won
+          ? 'Davis Salon Defeated — Silent Night Healed'
+          : 'Claimed by Midnight — Curfew Lesson';
+        document.getElementById('ending-text').textContent = won
+          ? `Hover conquered his rage and defeated Davis Salon in the Tower of Potchi (Lv.${state.level}, ${state.enemiesDefeated} foes vanquished). Hover vows to honor King Nerud and Queen Sclera's curfew.`
+          : 'Hover fell to the shadows past midnight. Revisit the shrine, equip stronger gear, and respect the curfew.';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      // =========================================================
+      // 5. MENUS: INVENTORY, QUESTS, SKILL TREE, CODEX
+      // =========================================================
+      function openMenu(tab = 'inventory') {
+        state.paused = true;
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tab;
+          btn.className = `tab-btn px-3 py-1 rounded-lg text-xs font-semibold ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`;
+        });
+        const body = document.getElementById('menu-body');
+        const stats = getEffectiveStats();
+
+        if (tab === 'inventory') {
+          let html = `<div class="flex flex-wrap gap-4 text-xs text-amber-200 bg-slate-900/70 p-3 rounded-xl">
+            <span>ATK: <b>${stats.atk}</b></span><span>DEF: <b>${stats.def}</b></span><span>Gold: <b>${state.gold}</b></span>
+          </div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">`;
+          state.inventory.forEach((entry) => {
+            const item = ITEMS_DB[entry.id];
+            if (!item || entry.qty <= 0) return;
+            const equipped = Object.values(state.equipment).includes(item.id);
+            html += `<div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-white">${item.name} <span class="text-xs text-slate-400">x${entry.qty}</span></div>
+                <div class="text-xs text-slate-400">${item.desc}</div>
+              </div>
+              <button data-item="${item.id}" class="use-item-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${equipped ? 'bg-emerald-700 text-white' : 'bg-amber-500 text-slate-950'}">
+                ${item.type === 'consumable' ? 'Use' : (equipped ? 'Equipped' : 'Equip')}
+              </button>
+            </div>`;
+          });
+          html += `</div>`;
+          body.innerHTML = html;
+          body.querySelectorAll('.use-item-btn').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.item;
+              const item = ITEMS_DB[id];
+              const entry = state.inventory.find((i) => i.id === id);
+              if (!item || !entry || entry.qty <= 0) return;
+              if (item.type === 'consumable') {
+                entry.qty -= 1;
+                if (item.healHp) state.hp = Math.min(state.maxHp, state.hp + item.healHp);
+                if (item.healMp) state.mp = Math.min(state.maxMp, state.mp + item.healMp);
+                AudioFX.heal();
+                showToast(`Used ${item.name}.`);
+              } else {
+                state.equipment[item.type] = id;
+                AudioFX.chime();
+                showToast(`Equipped ${item.name}.`);
+              }
+              openMenu('inventory');
+            };
+          });
+        } else if (tab === 'quests') {
+          body.innerHTML = state.quests.map((q) => `
+            <div class="bg-slate-900/80 border ${q.done ? 'border-emerald-500/50' : 'border-slate-700'} rounded-xl p-3.5">
+              <div class="flex justify-between items-center">
+                <div class="font-semibold text-amber-300">${q.title}</div>
+                <span class="text-xs ${q.done ? 'text-emerald-400' : 'text-slate-400'}">${q.done ? 'COMPLETED' : `${q.progress}/${q.target}`}</span>
+              </div>
+              <div class="text-xs text-slate-300 mt-1">${q.desc}</div>
+              <div class="text-[11px] text-amber-200/80 mt-1.5">Reward: ${q.rewardXp} XP, ${q.rewardGold} Gold</div>
+            </div>
+          `).join('');
+        } else if (tab === 'skills') {
+          body.innerHTML = `<div class="text-xs text-amber-300 mb-2">Available Skill Points: <b>${state.skillPoints}</b></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">` +
+            SKILL_TREE_NODES.map((node) => {
+              const unlocked = !!state.skillsUnlocked[node.id];
+              return `<div class="bg-slate-900/80 border ${unlocked ? 'border-amber-400' : 'border-slate-700'} rounded-xl p-3.5 flex flex-col justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-white">${node.name}</div>
+                  <div class="text-xs text-slate-300 mt-1">${node.desc}</div>
+                </div>
+                <button data-node="${node.id}" data-cost="${node.cost}" class="unlock-node-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${unlocked ? 'bg-emerald-700 text-white' : 'bg-amber-500 text-slate-950'}">
+                  ${unlocked ? 'Unlocked' : `Unlock (${node.cost} SP)`}
+                </button>
+              </div>`;
+            }).join('') + `</div>`;
+          body.querySelectorAll('.unlock-node-btn').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.node;
+              const cost = Number(btn.dataset.cost);
+              if (state.skillsUnlocked[id] || state.skillPoints < cost) return;
+              state.skillPoints -= cost;
+              state.skillsUnlocked[id] = true;
+              if (id === 'silentStep') state.speed += 1.2;
+              AudioFX.chime();
+              openMenu('skills');
+            };
+          });
+        } else {
+          body.innerHTML = `
+            <h4 class="font-display text-lg text-amber-300">Silent Night — Chapter 20</h4>
+            <p class="text-slate-300 leading-relaxed">In the Tower of Potchi, King Nerud and Queen Sclera sought peace while their son Hover disobeyed the 12:00 AM dorm curfew. Davis Salon, the hooded Roasted Sesame Street spy, struck during Silent Night. Hover's rage led to confrontation—and to the moral truth: obey curfew and respect your parents before darkness claims you.</p>
+          `;
+        }
+
+        const modal = document.getElementById('menu-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeMenu() {
+        document.getElementById('menu-modal').classList.add('hidden');
+        document.getElementById('menu-modal').classList.remove('flex');
+        state.paused = false;
+      }
+
+      // =========================================================
+      // 6. HUD, MINIMAP & INPUT HANDLERS
+      // =========================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+      }
+
+      function formatClock(mins) {
+        const m = ((Math.floor(mins) % 1440) + 1440) % 1440;
+        const h24 = Math.floor(m / 60);
+        const min = m % 60;
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(min).padStart(2, '0')} ${period}`;
+      }
+
+      function updateHUD() {
+        const cls = CLASSES[state.classKey];
+        document.getElementById('hud-class-lvl').textContent = `Lv.${state.level} • ${cls.name}`;
+        document.getElementById('hud-hp-text').textContent = `${Math.ceil(state.hp)}/${state.maxHp}`;
+        document.getElementById('hud-mp-text').textContent = `${Math.ceil(state.mp)}/${state.maxMp}`;
+        document.getElementById('hud-xp-text').textContent = `${state.xp}/${state.xpToNext}`;
+        document.getElementById('hud-hp-bar').style.width = `${(state.hp / state.maxHp) * 100}%`;
+        document.getElementById('hud-mp-bar').style.width = `${(state.mp / state.maxMp) * 100}%`;
+        document.getElementById('hud-xp-bar').style.width = `${Math.min(100, (state.xp / state.xpToNext) * 100)}%`;
+        document.getElementById('hud-gold').textContent = `Gold: ${state.gold}`;
+        document.getElementById('hud-sp').textContent = `SP: ${state.skillPoints}`;
+        document.getElementById('hud-mode').textContent = state.cameraMode === 'third' ? '3rd Person' : '1st Person';
+
+        const minsMod = ((Math.floor(state.clockMinutes) % 1440) + 1440) % 1440;
+        const isSilentNight = minsMod < 300; // 12:00 AM - 5:00 AM
+        document.getElementById('hud-day').textContent = `Day ${state.day} of 4`;
+        document.getElementById('hud-clock').textContent = formatClock(state.clockMinutes);
+        const statusEl = document.getElementById('hud-curfew-status');
+        statusEl.textContent = isSilentNight ? 'SILENT NIGHT (DANGER)' : 'Curfew Safe Zone';
+        statusEl.className = `text-[10px] font-semibold ${isSilentNight ? 'text-rose-400' : 'text-emerald-300'}`;
+
+        const activeQ = state.quests.find((q) => !q.done) || state.quests[state.quests.length - 1];
+        document.getElementById('tracker-title').textContent = activeQ.title;
+        document.getElementById('tracker-desc').textContent = activeQ.desc;
+        document.getElementById('tracker-progress').textContent = `Progress: ${activeQ.progress}/${activeQ.target}`;
+
+        drawMinimap();
+      }
+
+      function drawMinimap() {
+        const mm = document.getElementById('minimap-canvas');
+        const ctx = mm.getContext('2d');
+        ctx.clearRect(0, 0, 128, 128);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = 'rgba(245,185,66,0.35)';
+        ctx.beginPath();
+        ctx.arc(64, 64, 58, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const toMap = (x, z) => [64 + (x / 48) * 56, 64 + (z / 48) * 56];
+
+        // NPCs
+        ctx.fillStyle = '#34d399';
+        npcMeshes.forEach((n) => {
+          const [mx, my] = toMap(n.x, n.z);
+          ctx.fillRect(mx - 2.5, my - 2.5, 5, 5);
+        });
+
+        // Enemies
+        enemies.forEach((e) => {
+          if (!e.alive) return;
+          ctx.fillStyle = e.type === 'boss' ? '#f43f5e' : '#fb923c';
+          const [mx, my] = toMap(e.group.position.x, e.group.position.z);
+          ctx.beginPath();
+          ctx.arc(mx, my, e.type === 'boss' ? 4.5 : 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Player
+        if (playerGroup) {
+          const [px, py] = toMap(playerGroup.position.x, playerGroup.position.z);
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(px, py, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Escape') {
+          closeDialogue();
+          closeMenu();
+        }
+        if (document.getElementById('title-screen').classList.contains('hidden')) {
+          if (e.code === 'KeyE') tryInteract();
+          if (e.code === 'KeyF') performActionAttack(1);
+          if (e.code === 'Space') { e.preventDefault(); triggerDodge(); }
+          if (e.code === 'Digit1') useSkill(0);
+          if (e.code === 'Digit2') useSkill(1);
+          if (e.code === 'Digit3') useSkill(2);
+          if (e.code === 'KeyV') toggleCameraMode();
+          if (e.code === 'KeyI') openMenu('inventory');
+          if (e.code === 'KeyJ') openMenu('quests');
+          if (e.code === 'KeyK') openMenu('skills');
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      function tryInteract() {
+        if (!playerGroup) return;
+        const near = npcMeshes.find((n) => Math.hypot(n.x - playerGroup.position.x, n.z - playerGroup.position.z) < 4.5);
+        if (near) openDialogue(near);
+      }
+
+      function toggleCameraMode() {
+        state.cameraMode = state.cameraMode === 'third' ? 'first' : 'third';
+        showToast(`Camera: ${state.cameraMode === 'third' ? 'Third-Person' : 'First-Person'}`);
+      }
+
+      function clampPlayerBounds() {
+        if (!playerGroup) return;
+        const dist = Math.hypot(playerGroup.position.x, playerGroup.position.z);
+        if (dist > 41) {
+          const s = 41 / dist;
+          playerGroup.position.x *= s;
+          playerGroup.position.z *= s;
+        }
+        obstacles.forEach((o) => {
+          const dx = playerGroup.position.x - o.x;
+          const dz = playerGroup.position.z - o.z;
+          const d = Math.hypot(dx, dz);
+          const minD = o.r + 0.8;
+          if (d < minD && d > 0.001) {
+            playerGroup.position.x = o.x + (dx / d) * minD;
+            playerGroup.position.z = o.z + (dz / d) * minD;
+          }
+        });
+      }
+
+      // Build Class Selection Cards
+      function initTitleScreen() {
+        const container = document.getElementById('class-cards');
+        container.innerHTML = '';
+        Object.entries(CLASSES).forEach(([key, cls]) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `text-left p-3.5 rounded-xl border transition ${key === state.classKey ? 'border-amber-400 bg-amber-500/15' : 'border-slate-700 bg-slate-900/75 hover:border-slate-500'}`;
+          card.innerHTML = `<div class="font-display font-bold text-amber-300 text-sm">${cls.name}</div>
+            <div class="text-[11px] text-slate-300 mt-1">${cls.desc}</div>
+            <div class="text-[10px] text-slate-400 mt-2">HP ${cls.hp} • ATK ${cls.atk} • DEF ${cls.def}</div>`;
+          card.onclick = () => {
+            state = createInitialState(key);
+            initTitleScreen();
+          };
+          container.appendChild(card);
+        });
+      }
+
+      // Wire UI Events
+      document.getElementById('start-game-btn').onclick = () => {
+        document.getElementById('title-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        if (!worldReady) initThreeWorld();
+        AudioFX.chime();
+        showToast('Hover entered the Tower of Potchi. Watch the 12:00 AM curfew!');
+      };
+      document.getElementById('title-codex-btn').onclick = () => {
+        document.getElementById('title-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        if (!worldReady) initThreeWorld();
+        openMenu('codex');
+      };
+      document.querySelectorAll('.menu-btn').forEach((b) => { b.onclick = () => openMenu(b.dataset.menu); });
+      document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => openMenu(b.dataset.tab); });
+      document.getElementById('menu-close').onclick = closeMenu;
+      document.getElementById('dialogue-close').onclick = closeDialogue;
+      document.getElementById('cam-toggle-btn').onclick = toggleCameraMode;
+      document.getElementById('combat-mode-btn').onclick = (e) => {
+        state.combatMode = state.combatMode === 'action' ? 'turn' : 'action';
+        e.target.textContent = `Mode: ${state.combatMode === 'action' ? 'Action' : 'Duel'}`;
+        showToast(`Combat Mode: ${state.combatMode === 'action' ? 'Real-Time Action' : 'Turn-Based Duel'}`);
+      };
+      document.getElementById('mute-btn').onclick = (e) => {
+        AudioFX.muted = !AudioFX.muted;
+        e.target.textContent = `SFX: ${AudioFX.muted ? 'OFF' : 'ON'}`;
+      };
+      document.getElementById('atk-btn').onclick = () => performActionAttack(1);
+      document.getElementById('dodge-btn').onclick = triggerDodge;
+      document.getElementById('skill-1-btn').onclick = () => useSkill(0);
+      document.getElementById('skill-2-btn').onclick = () => useSkill(1);
+      document.getElementById('skill-3-btn').onclick = () => useSkill(2);
+      document.getElementById('touch-interact').onclick = tryInteract;
+      document.getElementById('touch-attack').onclick = () => performActionAttack(1);
+      document.querySelectorAll('.touch-key').forEach((btn) => {
+        const k = btn.dataset.key;
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[k] = true; });
+        btn.addEventListener('touchend', () => { keys[k] = false; });
+      });
+
+      document.getElementById('duel-attack').onclick = () => duelPlayerAct('attack');
+      document.getElementById('duel-skill').onclick = () => duelPlayerAct('skill');
+      document.getElementById('duel-potion').onclick = () => duelPlayerAct('potion');
+      document.getElementById('duel-flee').onclick = () => duelPlayerAct('flee');
+
+      document.getElementById('restart-game-btn').onclick = () => {
+        document.getElementById('ending-modal').classList.add('hidden');
+        document.getElementById('ending-modal').classList.remove('flex');
+        const keepClass = state.classKey;
+        state = createInitialState(keepClass);
+        if (playerGroup) playerGroup.position.set(0, 0, 14);
+        shardMeshes.forEach((s) => { s.userData.collected = false; s.visible = true; });
+        if (worldReady) spawnEnemies();
+        showToast('A new Silent Night begins.');
+      };
+
+      // Mouse Drag Orbit
+      canvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        if (state.combatMode === 'action' && !state.paused && !document.getElementById('hud').classList.contains('hidden')) {
+          performActionAttack(1);
+        }
+      });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging || state.paused) return;
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        playerYaw -= dx * 0.006;
+        playerPitch = Math.max(-0.45, Math.min(0.65, playerPitch + dy * 0.004));
+      });
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================
+      // 7. MAIN GAME LOOP
+      // =========================================================
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!worldReady) return;
+
+        if (!state.paused && !state.gameOver) {
+          // Advance Curfew Clock
+          state.clockMinutes += dt * 1.4;
+
+          // Cooldowns & MP Regen
+          state.attackCooldown = Math.max(0, state.attackCooldown - dt);
+          state.dodgeCooldown = Math.max(0, state.dodgeCooldown - dt);
+          state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+          state.skillCooldowns = state.skillCooldowns.map((c) => Math.max(0, c - dt));
+          const mpRegen = state.skillsUnlocked.lanternWard ? 3.2 : 1.6;
+          state.mp = Math.min(state.maxMp, state.mp + mpRegen * dt);
+
+          // Movement
+          let moveX = 0, moveZ = 0;
+          if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+          if (moveX !== 0 || moveZ !== 0) {
+            const len = Math.hypot(moveX, moveZ);
+            moveX /= len;
+            moveZ /= len;
+            const sin = Math.sin(playerYaw);
+            const cos = Math.cos(playerYaw);
+            const wx = moveX * cos + moveZ * sin;
+            const wz = -moveX * sin + moveZ * cos;
+            playerGroup.position.x += wx * state.speed * dt;
+            playerGroup.position.z += wz * state.speed * dt;
+            playerGroup.rotation.y = Math.atan2(wx, wz);
+            clampPlayerBounds();
+          }
+
+          // Collect Lantern Shards
+          shardMeshes.forEach((shard) => {
+            if (shard.userData.collected) return;
+            shard.rotation.y += dt * 2.2;
+            if (shard.position.distanceTo(playerGroup.position) < 2.2) {
+              shard.userData.collected = true;
+              shard.visible = false;
+              state.shardsCollected += 1;
+              gainXp(30);
+              AudioFX.chime();
+              showToast(`Collected Lantern Shard (${state.shardsCollected}/3)`);
+              const q2 = state.quests[1];
+              if (!q2.done) {
+                q2.progress = state.shardsCollected;
+                completeQuestIfReady(q2);
+              }
+            }
+          });
+
+          // Enemy AI
+          enemies.forEach((e) => {
+            if (!e.alive) return;
+            e.group.rotation.y += dt * (e.type === 'boss' ? 1.8 : 0.8);
+            const dist = e.group.position.distanceTo(playerGroup.position);
+            if (dist < 22 && dist > 2.6) {
+              const dirX = (playerGroup.position.x - e.group.position.x) / dist;
+              const dirZ = (playerGroup.position.z - e.group.position.z) / dist;
+              const spd = e.type === 'boss' ? 3.5 : 2.6;
+              e.group.position.x += dirX * spd * dt;
+              e.group.position.z += dirZ * spd * dt;
+            }
+            if (dist < 3.1) {
+              if (state.combatMode === 'turn') {
+                startDuel(e);
+              } else {
+                e.attackTimer -= dt;
+                if (e.attackTimer <= 0) {
+                  e.attackTimer = e.type === 'boss' ? 1.3 : 1.8;
+                  damagePlayer(e.atk);
+                }
+              }
+            }
+          });
+
+          // Interact Prompt
+          const nearNpc = npcMeshes.find((n) => Math.hypot(n.x - playerGroup.position.x, n.z - playerGroup.position.z) < 4.5);
+          document.getElementById('interact-prompt').classList.toggle('hidden', !nearNpc);
+        }
+
+        // Camera Follow
+        if (state.cameraMode === 'first') {
+          camera.position.set(playerGroup.position.x, 2.35, playerGroup.position.z);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y = playerYaw + Math.PI;
+          camera.rotation.x = playerPitch;
+        } else {
+          const camDist = 9.5;
+          const cx = playerGroup.position.x + Math.sin(playerYaw) * camDist;
+          const cz = playerGroup.position.z + Math.cos(playerYaw) * camDist;
+          camera.position.lerp(new THREE.Vector3(cx, 5.4 + playerPitch * 4, cz), 0.14);
+          camera.lookAt(playerGroup.position.x, 1.8, playerGroup.position.z);
+        }
+
+        // Sky tint based on Silent Night
+        const minsMod = ((Math.floor(state.clockMinutes) % 1440) + 1440) % 1440;
+        const isSilentNight = minsMod < 300;
+        scene.background.setHex(isSilentNight ? 0x160711 : 0x070b18);
+
+        updateHUD();
+        renderer.render(scene, camera);
+      }
+
+      initTitleScreen();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
